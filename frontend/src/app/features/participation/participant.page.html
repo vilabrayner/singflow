@@ -320,6 +320,16 @@
             [cancelled]="cancelledRequests()"
             [hidden]="activeTab() !== 'history'"
           >
+            @if (library.available()) {
+              <button
+                type="button"
+                class="sf-button sf-outline sf-full"
+                (click)="showingMusicHistory.set(true)"
+              >
+                Meu histórico entre sessões
+              </button>
+            }
+
             @if (view.session.status === 'OPEN' && view.participant.status !== 'LEFT') {
               @if (confirmingExit()) {
                 <app-confirmation-dialog
@@ -453,6 +463,37 @@
           <i class="fa-solid fa-caret-up" aria-hidden="true"></i>
         </button>
       </div>
+      @if (library.available() && song.catalogSongId) {
+        @if (library.linkedSessions().includes(session)) {
+          <label class="sf-checkbox-label"
+            ><input
+              type="checkbox"
+              [checked]="rememberKey()"
+              [disabled]="busy() || !library.states()[song.catalogSongId]"
+              (change)="rememberKey.set($any($event.target).checked)"
+            />Lembrar este tom para as próximas participações</label
+          >
+          @if (
+            library.states()[song.catalogSongId]?.preferredSemitones !== null &&
+            library.states()[song.catalogSongId]?.keyLabel
+          ) {
+            <p>
+              Tom salvo: {{ library.states()[song.catalogSongId].keyLabel }}
+              <button
+                type="button"
+                class="sf-icon-button"
+                aria-label="Esquecer preferência de tom"
+                [disabled]="busy() || library.busyIds().includes(song.catalogSongId)"
+                (click)="library.remember(song.catalogSongId, null)"
+              >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            </p>
+          }
+        } @else {
+          <p>Vincule sua participação em Minha conta para lembrar o tom.</p>
+        }
+      }
       <small id="request-key-help">Cada passo altera um semitom. Zero mantém o tom original.</small>
       @if (semitones.invalid && semitones.dirty) {
         <p class="sf-dialog-error" role="alert">Use um inteiro entre -24 e +24.</p>
@@ -476,4 +517,8 @@
       </div>
     </form>
   </app-confirmation-dialog>
+}
+
+@if (showingMusicHistory() && library.available()) {
+  <app-participant-music-history (closed)="showingMusicHistory.set(false)" />
 }

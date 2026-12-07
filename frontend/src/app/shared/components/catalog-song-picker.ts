@@ -1,5 +1,10 @@
+import { ParticipantLibrary } from '../../features/participation/participant-library';
+import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  computed,
+  effect,
+  untracked,
   Component,
   ElementRef,
   OnInit,
@@ -17,6 +22,13 @@ import { ButtonModule } from 'primeng/button';
 import { ApiClient } from '../../core/http/api-client';
 
 export interface PickedSong {
+  id?: string;
+  performedCount?: number;
+  favorite?: boolean;
+  preferenceVersion?: number;
+  preferredSemitones?: number | null;
+  keyLabel?: string | null;
+  keyNeedsReview?: boolean;
   title: string;
   artist: string;
   source?: string;
@@ -24,7 +36,7 @@ export interface PickedSong {
 }
 @Component({
   selector: 'app-catalog-song-picker',
-  imports: [InputTextModule, NgTemplateOutlet, ScrollAreaModule, ButtonModule],
+  imports: [RouterLink, InputTextModule, NgTemplateOutlet, ScrollAreaModule, ButtonModule],
   host: { '[class.picker-scroll-results]': 'scrollResults()' },
   template: `
     <ng-template #searchField>
@@ -32,8 +44,18 @@ export interface PickedSong {
         <div class="picker-search-control">
           <input
             #queryInput
-            id="participant-catalog-search"
-            aria-label="Buscar música ou artista"
+            [id]="
+              collection() === 'catalog'
+                ? 'participant-catalog-search'
+                : 'participant-' + collection() + '-search'
+            "
+            [attr.aria-label]="
+              collection() === 'favorites'
+                ? 'Buscar nas favoritas'
+                : collection() === 'most-sung'
+                  ? 'Buscar nas mais cantadas'
+                  : 'Buscar música ou artista'
+            "
             pInputText
             [value]="query()"
             (input)="search($any($event.target).value)"
@@ -64,42 +86,97 @@ export interface PickedSong {
       <ng-container [ngTemplateOutlet]="searchField" />
     }
     <ng-template #resultsContent>
+      @if (collection() !== 'catalog' && library?.checked() && !library!.available()) {
+        <div class="picker-manual">
+          <p>Entre na sua conta para acessar suas músicas.</p>
+          <a class="sf-button sf-outline sf-full" routerLink="/minha-conta">Minha conta</a>
+        </div>
+      }
       <ul class="picker-list" aria-label="Resultados de músicas" [attr.aria-busy]="loading()">
         @for (song of songs(); track $index) {
           <li [class.picker-already-added]="isAdded(song)">
             <div>
               <strong>{{ song.title }}</strong
               ><span>{{ song.artist || 'Artista não informado' }}</span
-              ><small>{{ song.source === 'LASTFM' ? 'Internet' : 'Catálogo' }}</small>
+              ><small>{{
+                collection() === 'most-sung'
+                  ? song.performedCount + ' apresentações'
+                  : song.source === 'LASTFM'
+                    ? 'Internet'
+                    : 'Catálogo'
+              }}</small>
+              @if (
+                song.id &&
+                library?.states()?.[song.id]?.preferredSemitones !== null &&
+                library?.states()?.[song.id]?.keyLabel
+              ) {
+                <small
+                  >Tom salvo: {{ library!.states()[song.id].keyLabel
+                  }}{{
+                    library!.states()[song.id].keyNeedsReview ? ' — confira o tom original' : ''
+                  }}</small
+                >
+              }
             </div>
-            @if (isAdded(song)) {
-              <span
-                class="picker-added-check"
-                role="img"
-                [attr.aria-label]="
-                  'Já adicionada: ' + song.title + ' — ' + (song.artist || 'Artista não informado')
-                "
-                title="Música já adicionada aos seus pedidos"
-                ><i class="fa-solid fa-check" aria-hidden="true"></i
-              ></span>
-            } @else {
-              <button
-                type="button"
-                class="sf-button sf-primary picker-add"
-                [attr.aria-label]="
-                  actionLabel() +
-                  ' ' +
-                  song.title +
-                  ' — ' +
-                  (song.artist || 'Artista não informado')
-                "
-                [attr.title]="actionLabel() + ' música'"
-                [disabled]="disabled() || loading()"
-                (click)="choose(song)"
-              >
-                <i [class]="actionIcon()" aria-hidden="true"></i>
-              </button>
-            }
+            <div class="picker-actions">
+              @if (library?.available() && song.id) {
+                <button
+                  type="button"
+                  class="sf-icon-button"
+                  [attr.aria-label]="
+                    (library!.states()[song.id]?.favorite ? 'Remover favorita ' : 'Favoritar ') +
+                    song.title
+                  "
+                  [attr.aria-pressed]="!!library!.states()[song.id]?.favorite"
+                  [disabled]="
+                    disabled() ||
+                    !library!.states()[song.id] ||
+                    library!.busyIds().includes(song.id)
+                  "
+                  (click)="toggleFavorite(song)"
+                >
+                  <i
+                    [class]="
+                      library!.states()[song.id]?.favorite
+                        ? 'fa-solid fa-star'
+                        : 'fa-regular fa-star'
+                    "
+                    aria-hidden="true"
+                  ></i>
+                </button>
+              }
+              @if (selectable() && isAdded(song)) {
+                <span
+                  class="picker-added-check"
+                  role="img"
+                  [attr.aria-label]="
+                    'Já adicionada: ' +
+                    song.title +
+                    ' — ' +
+                    (song.artist || 'Artista não informado')
+                  "
+                  title="Música já adicionada aos seus pedidos"
+                  ><i class="fa-solid fa-check" aria-hidden="true"></i
+                ></span>
+              } @else if (selectable()) {
+                <button
+                  type="button"
+                  class="sf-button sf-primary picker-add"
+                  [attr.aria-label]="
+                    actionLabel() +
+                    ' ' +
+                    song.title +
+                    ' — ' +
+                    (song.artist || 'Artista não informado')
+                  "
+                  [attr.title]="actionLabel() + ' música'"
+                  [disabled]="disabled() || loading()"
+                  (click)="choose(song)"
+                >
+                  <i [class]="actionIcon()" aria-hidden="true"></i>
+                </button>
+              }
+            </div>
           </li>
         }
       </ul>
@@ -115,7 +192,14 @@ export interface PickedSong {
           Carregar mais
         </button>
       }
-      @if (incremental() && catalogLoaded() && !query().trim() && !loading() && !hasMore()) {
+      @if (
+        collection() === 'catalog' &&
+        incremental() &&
+        catalogLoaded() &&
+        !query().trim() &&
+        !loading() &&
+        !hasMore()
+      ) {
         <button
           type="button"
           class="sf-button sf-text sf-full picker-end-hint"
@@ -146,7 +230,9 @@ export interface PickedSong {
         </div>
       }
 
-      @if (inlineManual() && query().trim() && !loading()) {
+      @if (
+        selectable() && collection() === 'catalog' && inlineManual() && query().trim() && !loading()
+      ) {
         <section class="picker-manual" aria-label="Adicionar música manualmente">
           @if (!manualExpanded()) {
             <button
@@ -195,7 +281,7 @@ export interface PickedSong {
     } @else {
       <div class="picker-results"><ng-container [ngTemplateOutlet]="resultsContent" /></div>
     }
-    @if (!inlineManual()) {
+    @if (selectable() && collection() === 'catalog' && !inlineManual()) {
       <button
         type="button"
         class="sf-button sf-text sf-full"
@@ -337,6 +423,14 @@ export interface PickedSong {
       font-size: 12px;
       margin-top: 4px;
     }
+    .picker-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .picker-actions [aria-pressed='true'] {
+      color: var(--sf-purple);
+    }
     .picker-list button {
       padding: 10px;
       font-size: 13px;
@@ -378,6 +472,65 @@ export interface PickedSong {
   `,
 })
 export class CatalogSongPicker implements OnInit, OnDestroy {
+  readonly library = inject(ParticipantLibrary, { optional: true });
+  readonly collection = input('catalog');
+  readonly active = input(true);
+  constructor() {
+    let wasActive = false;
+    effect(() => {
+      const personal = this.collection() !== 'catalog',
+        available = this.library?.available(),
+        active = this.active();
+      if (personal && active && available && !wasActive)
+        untracked(() => void this.browsePersonal(0));
+      wasActive = !!(personal && active && available);
+    });
+    effect(() => {
+      if (this.collection() === 'catalog' && this.library?.available()) {
+        const ids = this.songs().flatMap((song) => (song.id ? [song.id] : []));
+        untracked(() => void this.library!.loadStates(ids));
+      }
+    });
+  }
+  async toggleFavorite(song: PickedSong) {
+    if (!song.id || !this.library) return;
+    if (await this.library.favorite(song.id)) {
+      if (this.collection() === 'favorites' && !this.library.states()[song.id]?.favorite) {
+        this.songs.update((rows) => rows.filter((row) => row.id !== song.id));
+        this.total.update((n) => Math.max(0, n - 1));
+      }
+    }
+  }
+  private async browsePersonal(page: number, append = false) {
+    if (!this.library?.available() || this.destroyed) return;
+    const generation = ++this.generation;
+    this.loading.set(true);
+    try {
+      const result = await this.api.get<{ items: PickedSong[]; total: number }>(
+        `/participant-account/library?kind=${this.collection()}&q=${encodeURIComponent(this.query().trim())}&page=${page}`,
+        { blocking: false },
+      );
+      if (this.destroyed || generation !== this.generation) return;
+      this.library.seed(result.items as (PickedSong & { id: string })[]);
+      this.appendUnique(result.items, append);
+      this.total.set(result.total);
+      this.page.set(page);
+      this.hasMore.set((page + 1) * 10 < result.total);
+      this.message.set(
+        result.total
+          ? ''
+          : this.collection() === 'favorites'
+            ? 'Marque a estrela nas músicas do catálogo para encontrá-las aqui.'
+            : 'Suas músicas aparecerão aqui após apresentações concluídas em sessões vinculadas à conta.',
+      );
+    } catch {
+      if (generation === this.generation)
+        this.message.set('Não foi possível carregar suas músicas. Tente novamente.');
+    } finally {
+      if (generation === this.generation) this.loading.set(false);
+    }
+  }
+  readonly selectable = input(true);
   readonly scrollResults = input(false);
   readonly externalSearch = input(false);
   readonly incremental = input(false);
@@ -397,6 +550,10 @@ export class CatalogSongPicker implements OnInit, OnDestroy {
   }
   loadMore() {
     if (this.loading() || this.disabled() || !this.hasMore()) return;
+    if (this.collection() !== 'catalog') {
+      void this.browsePersonal(this.page() + 1, true);
+      return;
+    }
     if (this.query().trim()) void this.lookupPage(this.query().trim(), true);
     else void this.browse(this.page() + 1, true, false);
   }
@@ -421,7 +578,8 @@ export class CatalogSongPicker implements OnInit, OnDestroy {
     return this.addedSongs().some((added) => this.songKey(added) === this.songKey(song));
   }
   choose(song: PickedSong) {
-    if (!this.disabled() && !this.loading() && !this.isAdded(song)) this.picked.emit(song);
+    if (this.selectable() && !this.disabled() && !this.loading() && !this.isAdded(song))
+      this.picked.emit(song);
   }
   readonly picked = output<PickedSong>();
   readonly manual = output<void>();
@@ -447,7 +605,7 @@ export class CatalogSongPicker implements OnInit, OnDestroy {
   private destroyed = false;
   private timer?: ReturnType<typeof setTimeout>;
   ngOnInit() {
-    void this.browse(0);
+    if (this.collection() === 'catalog') void this.browse(0);
   }
   ngOnDestroy() {
     this.destroyed = true;
@@ -466,6 +624,10 @@ export class CatalogSongPicker implements OnInit, OnDestroy {
     this.songs.set([]);
     this.loading.set(false);
     const text = value.trim();
+    if (this.collection() !== 'catalog') {
+      this.timer = setTimeout(() => void this.browsePersonal(0), 300);
+      return;
+    }
     if (!text) {
       void this.browse(0, false, false);
       return;

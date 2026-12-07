@@ -45,7 +45,7 @@ class SingflowApplicationTests {
 
   @Test
   void migratesRealPostgres() {
-    assertThat(flyway.info().applied()).hasSize(25);
+    assertThat(flyway.info().applied()).hasSize(26);
     assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
   }
 

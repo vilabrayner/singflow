@@ -1,4 +1,5 @@
-import { Component, input, output, signal, viewChild, computed } from '@angular/core';
+import { ParticipantLibrary } from '../../features/participation/participant-library';
+import { Component, inject, input, output, signal, viewChildren, computed } from '@angular/core';
 import { TabsModule } from 'primeng/tabs';
 import { InputTextModule } from 'primeng/inputtext';
 import { CatalogSongPicker, PickedSong } from './catalog-song-picker';
@@ -8,7 +9,7 @@ import { CatalogSongPicker, PickedSong } from './catalog-song-picker';
   template: `
     <p-tabs
       [value]="activeTab()"
-      (valueChange)="activeTab.set($event)"
+      (valueChange)="selectTab($event)"
       class="sf-song-tabs"
       [class.sf-song-tabs-contained]="modern() && (externalSearch() || contained())"
     >
@@ -24,36 +25,34 @@ import { CatalogSongPicker, PickedSong } from './catalog-song-picker';
         ></p-tab>
       </p-tablist>
       <p-tabpanels>
-        <p-tabpanel value="favorites">
-          <h3>Músicas favoritas</h3>
-          <div class="song-tab-search">
-            <input
-              pInputText
-              disabled
-              aria-label="Buscar nas favoritas"
-              placeholder="Digite a música para buscar"
-              aria-describedby="favorites-info"
-            />
-          </div>
-          <div class="song-tab-empty" id="favorites-info">
-            <p>Favoritas disponíveis após o cadastro de participantes.</p>
-          </div>
-        </p-tabpanel>
-        <p-tabpanel value="most-sung">
-          <h3>Músicas mais cantadas</h3>
-          <div class="song-tab-search">
-            <input
-              pInputText
-              disabled
-              aria-label="Buscar nas mais cantadas"
-              placeholder="Digite a música para buscar"
-              aria-describedby="most-sung-info"
-            />
-          </div>
-          <div class="song-tab-empty" id="most-sung-info">
-            <p>Mais cantadas disponíveis após o cadastro de participantes.</p>
-          </div>
-        </p-tabpanel>
+        @for (tab of personalTabs; track tab.value) {
+          <p-tabpanel
+            [value]="tab.value"
+            [class.sf-modern-catalog-panel]="modern() && (externalSearch() || contained())"
+          >
+            @if (visitedTabs().includes(tab.value)) {
+              <div [class.sf-modern-picker-pane]="modern() && (externalSearch() || contained())">
+                @if (!library) {
+                  <p>Suas músicas pessoais ficam no painel do participante.</p>
+                }
+                <app-catalog-song-picker
+                  [selectable]="selectable()"
+                  [collection]="tab.value"
+                  [externalSearch]="externalSearch()"
+                  [active]="activeTab() === tab.value"
+                  [incremental]="true"
+                  [inlineManual]="true"
+                  [scrollResults]="modern() && (externalSearch() || contained())"
+                  [disabled]="disabled()"
+                  [addedSongs]="addedSongs()"
+                  [actionIcon]="actionIcon()"
+                  [actionLabel]="actionLabel()"
+                  (picked)="picked.emit($event)"
+                />
+              </div>
+            }
+          </p-tabpanel>
+        }
         <p-tabpanel
           value="catalog"
           [class.sf-modern-catalog-panel]="modern() && (externalSearch() || contained())"
@@ -66,6 +65,7 @@ import { CatalogSongPicker, PickedSong } from './catalog-song-picker';
             [hidden]="manualMode()"
           >
             <app-catalog-song-picker
+              [selectable]="selectable()"
               [incremental]="modern()"
               [inlineManual]="modern()"
               [scrollResults]="modern() && (externalSearch() || contained())"
@@ -132,11 +132,24 @@ import { CatalogSongPicker, PickedSong } from './catalog-song-picker';
   `,
 })
 export class SongChoiceTabs {
+  readonly library = inject(ParticipantLibrary, { optional: true });
+  readonly personalTabs = [{ value: 'favorites' }, { value: 'most-sung' }];
+  readonly visitedTabs = signal<string[]>([]);
+  selectTab(value: string | number | undefined) {
+    this.activeTab.set(value);
+    if (value && !this.visitedTabs().includes(String(value)))
+      this.visitedTabs.update((tabs) => [...tabs, String(value)]);
+  }
+  readonly selectable = input(true);
   readonly contained = input(false);
   readonly modern = input(false);
   readonly externalSearch = input(false);
-  private readonly picker = viewChild(CatalogSongPicker);
-  readonly searchField = computed(() => this.picker()?.searchField());
+  private readonly pickers = viewChildren(CatalogSongPicker);
+  readonly searchField = computed(() =>
+    this.pickers()
+      .find((picker) => picker.collection() === this.activeTab())
+      ?.searchField(),
+  );
   readonly disabled = input(false);
   readonly actionIcon = input('fa-solid fa-plus');
   readonly actionLabel = input('Adicionar');

@@ -53,3 +53,19 @@ Cadastros, sessões e catálogo compartilham `frontend/src/app/shared/styles/adm
 ## Painéis musicais compartilhados
 
 Os estilos em `shared/styles/song-panels.css` são usados por pedidos/histórico do participante e listas do anfitrião. Bordas visíveis, quinas de 12 px, título destacado e artista secundário. Tags do histórico e das listas do anfitrião ficam à direita. Faixa de arraste apenas em escolhas pessoais reordenáveis. Catálogo usa o seletor compartilhado com botão primário compacto e check para pedido já existente; ações extras continuam em menus. [Ensaio do anfitrião](acceptance/014-host-visual-standard.md).
+
+
+## Coleções pessoais do participante
+
+Favoritas e Mais cantadas reutilizam `SongChoiceTabs` e `CatalogSongPicker`,
+com busca fixa externa e lista dentro da ScrollArea. `collection` escolhe a fonte
+local; `selectable=false` oferece navegação sem criar pedidos (Minha conta).
+A estrela é independente da ação adicionar/trocar e tem rótulo acessível e
+`aria-pressed`. O histórico entre sessões reutiliza `HistoryItem` em modal
+com cabeçalho/rodapé fixos. Não criar um novo estilo de lista para essas coleções.
+
+Minha conta também usa o dock compartilhado: Home (perfil e avisos), Músicas
+(catálogo com coleções pessoais) e Participações (sessões e histórico). Header e
+dock ficam fixos; somente a área central rola. O catálogo ocupa a altura útil,
+com busca branca recuada e apenas os resultados rolando. A troca de abas do dock
+preserva a consulta e a rolagem; logout elimina esse estado pessoal.

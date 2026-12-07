@@ -1,3 +1,5 @@
+import { ParticipantLibrary } from './participant-library';
+import { ParticipantMusicHistory } from './participant-music-history';
 import { PullRefresh } from '../../shared/pull-refresh';
 import { Realtime } from '../../core/realtime/realtime';
 import { ScrollArea, ScrollAreaModule } from 'primeng/scrollarea';
@@ -41,7 +43,9 @@ import { ParticipantStatusCard } from './participant-status-card';
 import { ParticipantRequestsCard } from './participant-requests-card';
 import { ParticipantHistoryCard } from './participant-history-card';
 @Component({
+  providers: [ParticipantLibrary],
   imports: [
+    ParticipantMusicHistory,
     RouterLink,
     PullRefresh,
     ScrollAreaModule,
@@ -64,6 +68,9 @@ import { ParticipantHistoryCard } from './participant-history-card';
   templateUrl: './participant.page.html',
 })
 export class ParticipantPage implements OnInit, OnDestroy {
+  readonly library = inject(ParticipantLibrary);
+  readonly showingMusicHistory = signal(false);
+  readonly rememberKey = signal(false);
   private readonly api = inject(ApiClient);
   private readonly memory = inject(ParticipationMemory);
   private readonly document = inject(DOCUMENT);
@@ -164,6 +171,8 @@ export class ParticipantPage implements OnInit, OnDestroy {
   openConfiguration(song: SongRequest) {
     if (this.busy()) return;
     this.error.set('');
+    this.rememberKey.set(false);
+    if (song.catalogSongId) void this.library.loadStates([song.catalogSongId]);
     this.semitones.setValue(song.semitones ?? 0);
     this.configuringSong.set({ ...song });
   }
@@ -182,8 +191,18 @@ export class ParticipantPage implements OnInit, OnDestroy {
           version: song.settingsVersion ?? 0,
           catalogSongId: song.catalogSongId,
           semitones: Number(this.semitones.value),
+          ...(this.rememberKey()
+            ? {
+                remember: true,
+                preferenceVersion: song.catalogSongId
+                  ? this.library.states()[song.catalogSongId]?.version
+                  : undefined,
+              }
+            : {}),
         }),
       );
+      if (this.rememberKey() && song.catalogSongId)
+        await this.library.loadStates([song.catalogSongId], true);
       this.configuringSong.set(null);
       this.notifications.success('Tom do pedido atualizado.');
     });
@@ -290,6 +309,7 @@ export class ParticipantPage implements OnInit, OnDestroy {
   private destroyed = false;
   private songOperation: { body: string; operationId: string } | null = null;
   async ngOnInit() {
+    void this.library.connect();
     if (!/^[0-9a-f-]{36}$/i.test(this.session) || !this.code) {
       this.error.set('Peça ao anfitrião o link ou QR Code da sessão.');
       this.ready.set(true);
@@ -335,6 +355,8 @@ export class ParticipantPage implements OnInit, OnDestroy {
     return apiError(error);
   }
   private accept(view: OwnView) {
+    if (this.library.available() && this.own()?.participant.id !== view.participant.id)
+      void this.library.refreshSessions();
     if (this.destroyed) return;
     const previous = this.own();
     if (previous && previous.participant.id !== view.participant.id) {

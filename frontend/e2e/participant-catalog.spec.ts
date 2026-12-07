@@ -406,15 +406,13 @@ test('song chooser has three tabs and keeps search and manual entry inside catal
     modal.getByRole('button', { name: 'Trocar por Giz — Legião Urbana', exact: true }),
   ).toBeVisible();
   await modal.getByRole('tab', { name: 'Músicas favoritas', exact: true }).click();
-  await expect(modal.getByLabel('Buscar nas favoritas', { exact: true })).toBeDisabled();
-  await expect(
-    modal.getByText('Favoritas disponíveis após o cadastro de participantes.'),
-  ).toBeVisible();
+  await expect(modal.getByText('Entre na sua conta para acessar suas músicas.')).toBeVisible();
+  await expect(modal.getByRole('link', { name: 'Minha conta', exact: true })).toHaveAttribute(
+    'href',
+    '/minha-conta',
+  );
   await modal.getByRole('tab', { name: 'Mais cantadas', exact: true }).click();
-  await expect(modal.getByLabel('Buscar nas mais cantadas', { exact: true })).toBeDisabled();
-  await expect(
-    modal.getByText('Mais cantadas disponíveis após o cadastro de participantes.'),
-  ).toBeVisible();
+  await expect(modal.getByText('Entre na sua conta para acessar suas músicas.')).toBeVisible();
   await modal.getByRole('tab', { name: 'Catálogo', exact: true }).click();
   await expect(modal.getByLabel('Buscar música ou artista', { exact: true })).toHaveValue('Giz');
   expect(searches).toBe(1);
@@ -771,7 +769,7 @@ test('participant catalogue card fills available height with tabs as its clipped
     scale: 'css',
   });
   await card.getByRole('tab', { name: 'Músicas favoritas', exact: true }).click();
-  await expect(card.getByLabel('Buscar nas favoritas', { exact: true })).toBeDisabled();
+  await expect(card.getByText('Entre na sua conta para acessar suas músicas.')).toBeVisible();
   expect(await card.boundingBox()).toEqual(bounds);
   await card.getByRole('tab', { name: 'Catálogo', exact: true }).click();
   await expect(card.locator('.picker-list li')).toHaveCount(20);

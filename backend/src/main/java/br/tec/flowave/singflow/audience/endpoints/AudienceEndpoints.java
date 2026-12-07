@@ -281,10 +281,11 @@ class AudienceEndpoints {
         input.selectionToken());
   }
 
-  record ConfigureSong(@NotNull @Min(0) Long version,@NotNull UUID catalogSongId,@NotNull @Min(-24) @Max(24) @Digits(integer=2,fraction=0) java.math.BigDecimal semitones) {}
+  record ConfigureSong(@NotNull @Min(0) Long version,@NotNull UUID catalogSongId,@NotNull @Min(-24) @Max(24) @Digits(integer=2,fraction=0) java.math.BigDecimal semitones,Boolean remember,Long preferenceVersion) {}
   @PostMapping("/api/participation/{session}/requests/{song}/configure")
-  AudienceService.OwnView configure(@PathVariable UUID session,@PathVariable UUID song,@Valid @RequestBody ConfigureSong input,HttpServletRequest request) {
-    return service.configure(session,credential(session,request,true),song,input.version(),input.catalogSongId(),input.semitones().intValueExact());
+  AudienceService.OwnView configure(@PathVariable UUID session,@PathVariable UUID song,@Valid @RequestBody ConfigureSong input,HttpServletRequest request,java.security.Principal actor) {
+    if(Boolean.TRUE.equals(input.remember())&&actor==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED,"Entre na sua conta para lembrar o tom.");
+    return service.configureAndRemember(session,credential(session,request,true),song,input.version(),input.catalogSongId(),input.semitones().intValueExact(),actor==null?null:actor.getName(),Boolean.TRUE.equals(input.remember()),input.preferenceVersion());
   }
 
   @PostMapping("/api/participation/{session}/requests/{song}/cancel")

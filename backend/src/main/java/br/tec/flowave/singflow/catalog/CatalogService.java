@@ -403,6 +403,8 @@ public class CatalogService {
         claim_token=NULL,lease_until=NULL,next_attempt_at=clock_timestamp(),message='',updated_at=clock_timestamp()
       """).params(target,target,source).update();
     jdbc.sql("DELETE FROM singflow.catalog_enrichment_jobs WHERE song_id=?").param(source).update();
+    jdbc.sql("INSERT INTO singflow.participant_song_preferences(account_id,song_id,favorite,semitones,original_key_at_save,version) SELECT account_id,?,favorite,semitones,original_key_at_save,version+1 FROM singflow.participant_song_preferences WHERE song_id=? ON CONFLICT(account_id,song_id) DO UPDATE SET favorite=participant_song_preferences.favorite OR excluded.favorite,semitones=coalesce(participant_song_preferences.semitones,excluded.semitones),original_key_at_save=CASE WHEN participant_song_preferences.semitones IS NULL THEN excluded.original_key_at_save ELSE participant_song_preferences.original_key_at_save END,version=greatest(participant_song_preferences.version,excluded.version)+1,updated_at=clock_timestamp()").params(target,source).update();
+    jdbc.sql("DELETE FROM singflow.participant_song_preferences WHERE song_id=?").param(source).update();
     jdbc.sql("DELETE FROM singflow.catalog_songs WHERE id=?").param(source).update();
     audit(target,actor,"ABSORBED",reason,before);
   }
@@ -547,6 +549,7 @@ public class CatalogService {
           OR EXISTS(SELECT 1 FROM singflow.musician_chord_preferences WHERE song_id=:id)
           OR EXISTS(SELECT 1 FROM singflow.musician_chord_audit WHERE song_id=:id)
           OR EXISTS(SELECT 1 FROM singflow.catalog_enrichment_jobs WHERE song_id=:id)
+          OR EXISTS(SELECT 1 FROM singflow.participant_song_preferences WHERE song_id=:id)
           OR EXISTS(SELECT 1 FROM singflow.catalog_redirects WHERE target_id=:id)
           OR EXISTS(SELECT 1 FROM singflow.catalog_songs WHERE merged_into=:id)
           OR EXISTS(SELECT 1 FROM singflow.catalog_songs WHERE id=:id AND merged_into IS NOT NULL)

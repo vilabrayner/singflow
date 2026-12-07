@@ -11,6 +11,9 @@ export class Notifications {
   info(detail: string) {
     this.messages.add({ severity: 'info', summary: detail });
   }
+  error(detail: string) {
+    this.messages.add({ severity: 'error', summary: detail });
+  }
   warn(detail: string) {
     this.messages.add({ severity: 'warn', summary: detail });
   }

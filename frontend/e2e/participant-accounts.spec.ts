@@ -86,6 +86,7 @@ test('account recovery confirms replacement and preserves participant identity @
     return route.fulfill({ status: 500 });
   });
   await page.goto('/minha-conta');
+  await page.getByRole('tab', { name: 'Participações', exact: true }).click();
   await page.getByRole('button', { name: 'Retomar neste aparelho' }).click();
   await expect(page.getByRole('dialog')).toContainText('Este aparelho está acessando Bruno');
   expect(restored).toBe(null);

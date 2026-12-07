@@ -26,6 +26,7 @@ public class AssistedRequests {
 
   public record Registration(Participation.ParticipantView participant, RequestView request) {}
 
+  private final org.springframework.context.ApplicationEventPublisher events;
   private final SongRequestRepository repository;
   private final SessionAccess sessions;
   private final Participation participation;
@@ -39,7 +40,8 @@ public class AssistedRequests {
       Participation participation,
       AuditTrail audit,
       CatalogService catalog,
-      org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+      org.springframework.jdbc.core.simple.JdbcClient jdbc,org.springframework.context.ApplicationEventPublisher events) {
+    this.events=events;
     this.repository = repository;
     this.sessions = sessions;
     this.participation = participation;
@@ -186,6 +188,7 @@ public class AssistedRequests {
     var request = new SongRequest(operation, session, participant,
         catalog.register(title, cleanArtist, auditActor, selectionToken), MusicKey.fingerprint(title,cleanArtist));
     var r = repository.saveAndFlush(request);
+    events.publishEvent(new RequestMusicSelected(session,actor,participant,r.id,r.catalogSongId,r.settingsVersion));
     audit.record(auditActor, session, origin + "_REQUEST_CREATED", operation);
     return view(r);
   }
@@ -325,6 +328,7 @@ public class AssistedRequests {
     r.semitones = 0;
     r.settingsVersion++;
     repository.flush();
+    events.publishEvent(new RequestMusicSelected(session,owner,participant,r.id,r.catalogSongId,r.settingsVersion));
     audit.record("participant:" + participant, session, "SELF_REQUEST_EDITED", id);
   }
 

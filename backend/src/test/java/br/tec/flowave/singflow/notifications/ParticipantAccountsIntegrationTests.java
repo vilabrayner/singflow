@@ -150,4 +150,63 @@ class ParticipantAccountsIntegrationTests {
     verifyNoInteractions(transport);
     assertThat(jdbc.sql("SELECT state FROM singflow.participant_notification_jobs WHERE session_id=?").param(session).query(String.class).single()).isEqualTo("SKIPPED");
   }
+  @Autowired ParticipantMusicLibrary library;
+  @Autowired br.tec.flowave.singflow.catalog.CatalogService catalog;
+  UUID songId(){return audience.me(session,token).requests().getFirst().catalogSongId();}
+  @Test void personalFavoritesArePrivateVersionedAndCsrfProtected()throws Exception{
+    UUID song=songId();
+    mvc.perform(get("/api/participant-account/library")).andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/participant-account/library/songs/"+song+"/favorite").with(user(email).roles("PARTICIPANT")).contentType("application/json").content("{\"favorite\":true,\"version\":0}")).andExpect(status().isForbidden());
+    var saved=library.favorite(email,song,true,0);assertThat(saved.favorite()).isTrue();
+    assertThat(library.favorite(email,song,true,0)).isEqualTo(saved);
+    assertThatThrownBy(()->library.favorite(email,song,false,0)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    assertThat(library.songs(email,"favorites","",0).items()).extracting(ParticipantMusicLibrary.Song::id).containsExactly(song);
+    assertThat(library.songs(other,"favorites","",0).items()).isEmpty();
+    assertThat(library.states(other,List.of(song)).getFirst().favorite()).isFalse();
+    library.favorite(email,song,false,saved.version());
+    assertThat(library.songs(email,"favorites","",0).items()).isEmpty();
+  }
+  @Test void mostSungAndHistoryUseCompletedPerformancesAcrossLinkedSessionsOnly(){
+    link();UUID song=songId();UUID first=call();stage.resolve(session,host,first,"COMPLETED");
+    UUID nextSession=UUID.randomUUID();sessions.create(host,"Segunda noite",nextSession);sessions.transition(nextSession,host,"OPEN");
+    String entry=audience.entryLink(nextSession,host,UUID.randomUUID()).url();String nextCode=entry.substring(entry.lastIndexOf('/')+1);
+    String browser=audience.prepare(nextSession,nextCode,null,"library-"+UUID.randomUUID()).token();
+    var second=audience.joinForAccount(nextSession,browser,nextCode,"Ana",null,"Giz","Legião Urbana",null,email);
+    UUID secondCall=stage.confirm(nextSession,host,UUID.randomUUID(),second.participant().id(),second.requests().getFirst().id(),null,null).active().id();
+    stage.resolve(nextSession,host,secondCall,"COMPLETED");
+    audience.add(nextSession,browser,UUID.randomUUID(),"Giz","Legião Urbana"); // a request alone is not a performance
+    var most=library.songs(email,"most-sung","",0);
+    assertThat(most.items()).hasSize(1);assertThat(most.items().getFirst().performedCount()).isEqualTo(2);
+    assertThat(library.history(email,"",0).items()).extracting(ParticipantMusicLibrary.History::sessionName).contains("Karaokê","Segunda noite");
+    assertThat(library.history(other,"",0).items()).isEmpty();assertThat(library.songs(other,"most-sung","",0).items()).isEmpty();
+    assertThat(library.history(email,"Segunda noite",0).items()).hasSize(1);
+  }
+  @Test void rememberedKeysApplyOnlyToNewSelectionsAndNeverChangeQueueOrderOrIdempotency(){
+    link();UUID song=songId();jdbc.sql("UPDATE singflow.catalog_songs SET original_key=NULL WHERE id=?").param(song).update();library.key(email,song,2,0);
+    long order=jdbc.sql("SELECT queue_order FROM singflow.participants WHERE id=?").param(participant).query(Long.class).single();
+    UUID operation=UUID.randomUUID();var added=audience.add(session,token,operation,"Giz","Legião Urbana");
+    var chosen=added.requests().stream().filter(row->row.id().equals(operation)).findFirst().orElseThrow();
+    assertThat(chosen.semitones()).isEqualTo(2);
+    assertThat(added.requests().stream().filter(row->row.id().equals(request)).findFirst().orElseThrow().semitones()).isZero();
+    audience.configure(session,token,operation,chosen.settingsVersion(),song,-1);
+    var replay=audience.add(session,token,operation,"Giz","Legião Urbana");
+    assertThat(replay.requests().stream().filter(row->row.id().equals(operation)).findFirst().orElseThrow().semitones()).isEqualTo(-1);
+    assertThat(jdbc.sql("SELECT queue_order FROM singflow.participants WHERE id=?").param(participant).query(Long.class).single()).isEqualTo(order);
+    assertThatThrownBy(()->audience.configureAndRemember(session,token,request,0,song,3,other,true,0L)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    assertThat(audience.me(session,token).requests().stream().filter(row->row.id().equals(request)).findFirst().orElseThrow().semitones()).isZero();
+    jdbc.sql("UPDATE singflow.catalog_songs SET original_key='C' WHERE id=?").param(song).update();
+    assertThat(library.states(email,List.of(song)).getFirst().keyNeedsReview()).isTrue();
+    UUID fresh=UUID.randomUUID();assertThat(audience.add(session,token,fresh,"Giz","Legião Urbana").requests().stream().filter(row->row.id().equals(fresh)).findFirst().orElseThrow().semitones()).isZero();
+  }
+  @Test void mergePreservesFavoritesAndTheDestinationKeyAndDeletionRespectsPersonalLinks(){
+    jdbc.sql("UPDATE singflow.host_accounts SET administrator=true WHERE email=?").param(host).update();
+    UUID source=songId();var destination=catalog.create(host,UUID.randomUUID(),"Destino "+UUID.randomUUID(),"Artista");destination=catalog.review(host,destination.id(),destination.version(),"APPROVED","");
+    library.favorite(email,source,true,0);library.key(email,source,-2,1);library.key(email,destination.id(),3,0);
+    catalog.merge(host,source,catalog.details(host,source).version(),destination.id(),destination.version(),"Duplicata de teste");
+    var state=library.states(email,List.of(destination.id())).getFirst();assertThat(state.favorite()).isTrue();assertThat(state.preferredSemitones()).isEqualTo(3);
+    assertThat(jdbc.sql("SELECT count(*) FROM singflow.catalog_songs WHERE id=?").param(source).query(Long.class).single()).isZero();
+    var only=catalog.create(host,UUID.randomUUID(),"Favorita sem pedidos "+UUID.randomUUID(),"Artista");library.favorite(email,only.id(),true,0);
+    assertThatThrownBy(()->catalog.delete(host,only.id(),only.version())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  }
+
 }

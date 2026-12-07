@@ -23,6 +23,7 @@ export const publicDocuments: Record<string, PublicDocument> = {
         items: [
           'Participação na sessão: nome informado, mesa opcional, ordem de chegada, pedidos de músicas, alterações de tom, convocações e histórico das apresentações.',
           'Conta opcional: nome, e-mail, senha protegida por hash e informações de confirmação e situação da conta.',
+          'Biblioteca musical da conta: músicas favoritas, apresentações de sessões vinculadas e preferências de tom salvas voluntariamente para próximos pedidos.',
           'Avisos opcionais: número confirmado de WhatsApp, preferências e registros de autorização; no navegador, endereço e chaves da assinatura de Web Push.',
           'Dados técnicos e de segurança necessários à autenticação, controle de acesso, prevenção de abuso e registro das operações.',
         ],

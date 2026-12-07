@@ -41,6 +41,7 @@ public class AudienceService {
       boolean canReturn,
       Integer queuePosition) {}
 
+  private final ParticipantMusicLibrary library;
   private final JdbcClient jdbc;
   private final SessionAccess sessions;
   private final Participation participants;
@@ -59,7 +60,8 @@ public class AudienceService {
       StageService stage,
       AuditTrail audit,
       @Value("${SINGFLOW_PUBLIC_APP_URL:http://127.0.0.1:4200}") String appUrl,
-      Environment environment) {
+      Environment environment, ParticipantMusicLibrary library) {
+    this.library=library;
     this.jdbc = jdbc;
     this.sessions = sessions;
     this.participants = participants;
@@ -505,9 +507,13 @@ WHERE session_id=? AND token_hash=? AND NOT revoked AND (expires_at IS NULL OR e
       var current=grant(session,raw,false).participantId();
       if(existing.isPresent()&&!existing.get().equals(current))throw new ResponseStatusException(HttpStatus.CONFLICT,"Sua conta já participa desta sessão. Retome pelo menu Minha conta e avisos.");
     }
+    boolean fresh=grant(session,raw,false).participantId()==null;
     var view=join(session,raw,code,name,table,title,artist,selectionToken);
-    if(accounts.active(email))accounts.link(email,session,view.participant().id());
-    return view;
+    if(accounts.active(email)){
+      accounts.link(email,session,view.participant().id());
+      if(fresh)for(var request:view.requests())library.selected(new br.tec.flowave.singflow.requests.RequestMusicSelected(session,owner(session,true),view.participant().id(),request.id(),request.catalogSongId(),request.settingsVersion()));
+    }
+    return fresh&&accounts.active(email)?me(session,raw):view;
   }
 
   @Transactional
@@ -603,6 +609,13 @@ WHERE session_id=? AND token_hash=? AND NOT revoked AND (expires_at IS NULL OR e
     var g=grant(session,raw,true);
     requests.configureSelf(session,owner,g.participantId(),request,version,song,semitones);
     return me(session,raw);
+  }
+
+  @Transactional
+  public OwnView configureAndRemember(UUID session,String raw,UUID request,long version,UUID song,int semitones,String actor,boolean remember,Long preferenceVersion) {
+    var result=configure(session,raw,request,version,song,semitones);
+    if(remember)library.remember(actor,session,result.participant().id(),song,semitones,preferenceVersion);
+    return result;
   }
 
   @Transactional

@@ -272,3 +272,25 @@
   margin: 0;
   gap: 10px;
 }
+
+/* Fullscreen personal collections use the same edge-to-edge list as the catalog card. */
+.sf-song-fullscreen .sf-song-tabs-contained .p-tabpanels {
+  padding: 0;
+  overflow: hidden;
+}
+.sf-song-fullscreen .sf-song-tabs-contained .sf-modern-picker-pane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.sf-song-fullscreen .sf-song-tabs-contained app-catalog-song-picker {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.sf-song-fullscreen .sf-song-tabs-contained .picker-content {
+  padding: 16px 12px;
+}
+.sf-song-fullscreen .sf-participant-song-search .picker-hint {
+  margin-bottom: 0;
+}

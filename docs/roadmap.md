@@ -3,6 +3,17 @@
 Cada etapa exige autorização antes de sua implementação. Documentação representa o plano, não a conclusão dos incrementos.
 
 
+## Biblioteca pessoal do participante — 25/11/2026
+
+A beta.4 foi testada e aprovada pelo responsável. Na branch `feature/participante`,
+o incremento implementado inclui favoritas, mais cantadas por apresentações
+concluídas, histórico entre sessões vinculadas e preferência explícita de tom por
+música. O verify completo com V26 foi aprovado pelo responsável. A conta usa
+dock Home/Músicas/Participações, com rolagem interna. Build, 12 testes focados
+de conta/biblioteca em desktop e celular e 26 de configuração passaram.
+Não há publicação nem nova versão neste incremento.
+[Funcionamento e critérios](participant-music-library.md).
+
 ## Perfis e catálogo contextual — 19/11/2026
 
 A beta.3 foi publicada e usada em sessão oficial, conforme relato do responsável.
